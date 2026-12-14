@@ -1,0 +1,53 @@
+name: Compilar CM12.1 Ace 4 Lite
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Liberar espacio en el servidor
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Instalar herramientas de compilacion
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev openjdk-8-jdk python2
+          sudo ln -sf /usr/bin/python2 /usr/bin/python
+          mkdir -p ~/bin
+          curl https://googleapis.com > ~/bin/repo
+          chmod a+x ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Configurar Git y descargar codigo base (Android 5.1.1)
+        run: |
+          git config --global user.email "builder@github.com"
+          git config --global user.name "Builder"
+          mkdir -p ~/android/cm12
+          cd ~/android/cm12
+          repo init -u https://github.com/LineageOS/android.git -b cm-12.1 --depth=1
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+
+      - name: Descargar archivos del Galaxy Ace 4 Lite (vivalto3g)
+        run: |
+          cd ~/android/cm12
+          git clone https://github.com -b cm-12.1 device/samsung/vivalto3gvn || git clone https://github.com device/samsung/vivalto3gvn
+          mkdir -p device/samsung/vivalto3gvn/patches
+
+      - name: Compilar la ROM
+        run: |
+          cd ~/android/cm12
+          export LC_ALL=C
+          export USE_CCACHE=1
+          source build/envsetup.sh
+          lunch cm_vivalto3gvn-userdebug
+          mka bacon -j$(nproc --all)
+
+      - name: Subir ZIP terminado para descargar
+        uses: actions/upload-artifact@v4
+        with:
+          name: CM12.1-Galaxy-Ace-4-Lite
+          path: ~/android/cm12/out/target/product/vivalto3gvn/cm-*.zip
